@@ -50,6 +50,35 @@ export function isPermissionDeniedError(error: unknown): boolean {
   );
 }
 
+export function getAuthErrorMessage(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+  const msg = error instanceof Error ? error.message : String(error);
+
+  if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
+    return 'Login Google belum diaktifkan. Aktifkan di Firebase Console → Authentication → Sign-in method → Google.';
+  }
+  if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+    return 'Domain website ini belum diizinkan. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+    return 'Jendela login Google diblokir peramban. Izinkan pop-up untuk situs ini lalu coba kembali.';
+  }
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    msg.includes('popup-closed-by-user')
+  ) {
+    return 'Login Google dibatalkan. Silakan klik tombol Masuk Google kembali.';
+  }
+  if (code === 'auth/network-request-failed' || msg.includes('network-request-failed')) {
+    return 'Koneksi internet bermasalah. Periksa jaringan Anda lalu coba kembali.';
+  }
+  return 'Masuk dengan Google belum berhasil. Silakan coba kembali atau periksa pengaturan Authentication di Firebase Console.';
+}
+
 export interface FirestoreErrorInfo {
   error: string;
   operationType: OperationType;

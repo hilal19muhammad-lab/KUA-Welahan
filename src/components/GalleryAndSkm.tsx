@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Star, X, LogIn, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Star, X, LogIn, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react';
 import {
   addDoc,
   collection,
@@ -18,6 +18,7 @@ import {
 } from '../types';
 import {
   db,
+  getAuthErrorMessage,
   handleFirestoreError,
   isPermissionDeniedError,
   isQuotaExceededError,
@@ -39,8 +40,26 @@ export function GalleryAndSkm({ user, onRequireSignIn }: GalleryAndSkmProps) {
   const [rating, setRating] = useState<number>(5);
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [skmReadBlocked, setSkmReadBlocked] = useState(false);
+
+  useEffect(() => {
+    if (user?.displayName && !displayName) {
+      setDisplayName(user.displayName.slice(0, BLUEPRINT_LIMITS.feedbackNameMax));
+    }
+  }, [user?.displayName]);
+
+  const handleGoogleSignIn = async () => {
+    setIsSigningIn(true);
+    setSkmError('');
+    try {
+      await onRequireSignIn();
+    } catch (err) {
+      setSkmError(getAuthErrorMessage(err));
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
 
   const loadFeedback = async () => {
     setIsLoadingSkm(true);
@@ -118,6 +137,10 @@ export function GalleryAndSkm({ user, onRequireSignIn }: GalleryAndSkmProps) {
     } catch (err) {
       if (isQuotaExceededError(err)) {
         setSkmError('Kuota penyimpanan harian penuh.');
+      } else if (isPermissionDeniedError(err)) {
+        setSkmError(
+          'Ulasan belum dapat disimpan karena aturan firestore.rules belum dipublikasikan di proyek pelayanan-terpadu-kua-welahan.',
+        );
       } else {
         handleFirestoreError(err, OperationType.CREATE, 'feedback');
       }
@@ -220,14 +243,29 @@ export function GalleryAndSkm({ user, onRequireSignIn }: GalleryAndSkmProps) {
                 Sampaikan Penilaian Anda
               </h3>
 
-              {!user && (
+              {user ? (
+                <div className="bg-[#F3F8F5] border border-[#CDE3D6] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#0F4C36] truncate">
+                    Masuk sebagai <span className="font-medium">{user.displayName || user.email}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    disabled={isSigningIn}
+                    className="text-[#0F4C36] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Ganti
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => void onRequireSignIn()}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 border border-[#0F4C36] text-[#0F4C36] text-xs font-medium hover:bg-[#0F4C36]/5 transition-colors"
+                  onClick={handleGoogleSignIn}
+                  disabled={isSigningIn}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 border border-[#0F4C36] text-[#0F4C36] text-xs font-medium hover:bg-[#0F4C36]/5 disabled:opacity-60 transition-colors"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  Masuk Google untuk Memberi Ulasan
+                  {isSigningIn ? 'Membuka Login Google...' : 'Masuk Google untuk Memberi Ulasan'}
                 </button>
               )}
 
@@ -310,6 +348,19 @@ export function GalleryAndSkm({ user, onRequireSignIn }: GalleryAndSkmProps) {
               >
                 {isSubmitting ? 'Mengirim...' : 'Kirim Penilaian'}
               </button>
+
+              <div className="pt-3 border-t border-[#E2DCD0] flex items-center justify-between gap-3 text-xs">
+                <span className="text-[#4F5A54]">Ingin menilai langsung di peta?</span>
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=KUA+Kecamatan+Welahan+Jepara"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-[#0F4C36] hover:underline whitespace-nowrap shrink-0"
+                >
+                  Ulasan Google Maps
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
             </form>
           </div>
 

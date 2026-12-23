@@ -10,7 +10,14 @@ import {
   type ServiceDefinition,
 } from '../types';
 import { KUA_ASSETS, KUA_PROFILE, KUA_SERVICES, WELAHAN_VILLAGES } from '../data/kuaData';
-import { db, generateTicketCode, handleFirestoreError, isQuotaExceededError } from '../lib/firebase';
+import {
+  db,
+  generateTicketCode,
+  getAuthErrorMessage,
+  handleFirestoreError,
+  isPermissionDeniedError,
+  isQuotaExceededError,
+} from '../lib/firebase';
 
 interface ApplicationModalProps {
   isOpen: boolean;
@@ -104,8 +111,8 @@ export function ApplicationModal({
     setErrorMsg('');
     try {
       await onRequireSignIn();
-    } catch {
-      setErrorMsg('Masuk dengan Google gagal atau dibatalkan. Silakan coba kembali.');
+    } catch (err) {
+      setErrorMsg(getAuthErrorMessage(err));
     } finally {
       setIsSigningIn(false);
     }
@@ -202,6 +209,10 @@ export function ApplicationModal({
     } catch (err) {
       if (isQuotaExceededError(err)) {
         setErrorMsg('Kuota harian penyimpanan sedang penuh. Silakan coba kembali besok.');
+      } else if (isPermissionDeniedError(err)) {
+        setErrorMsg(
+          'Permohonan belum dapat disimpan karena aturan keamanan Firestore belum dipublikasikan di proyek pelayanan-terpadu-kua-welahan.',
+        );
       } else {
         handleFirestoreError(err, OperationType.WRITE, 'applications');
       }
@@ -349,7 +360,25 @@ export function ApplicationModal({
           </div>
         ) : (
           <div className="p-6 sm:p-8 space-y-6">
-            {!user && (
+            {user ? (
+              <div className="bg-white border border-[#CDE3D6] px-4 py-3 flex items-center justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <p className="text-[#0F4C36] font-semibold">Terhubung dengan Akun Google</p>
+                  <p className="text-[#4F5A54] truncate">
+                    {user.displayName ? `${user.displayName} · ` : ''}
+                    {user.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={isSigningIn}
+                  className="text-[#0F4C36] hover:underline whitespace-nowrap shrink-0"
+                >
+                  {isSigningIn ? 'Memproses...' : 'Ganti Akun'}
+                </button>
+              </div>
+            ) : (
               <div className="bg-white border border-[#E2DCD0] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-semibold text-[#17211C]">
