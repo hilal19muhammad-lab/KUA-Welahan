@@ -1,0 +1,308 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive Helpers ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTicketCode(code) {
+      return code is string && code.size() >= 10 && code.size() <= 32 && code.matches('^KUA-WLH-[0-9]{4}-[A-Z0-9]{4,8}$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'hilal19muhammad@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in ['nikah', 'binwin', 'kemasjidan', 'syariah', 'wakaf', 'penerangan', 'informasi'];
+    }
+
+    function isValidStatus(st) {
+      return st is string && st in ['submitted', 'verifying', 'revision', 'processing', 'completed', 'cancelled'];
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.role is string && data.role in ['kepala_kua', 'penghulu', 'penyuluh', 'operator']
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'ticketCode', 'ownerId', 'serviceCode', 'serviceTitle', 'category',
+          'applicantName', 'phone', 'village', 'preferredDate', 'marriageLocation',
+          'checkedCount', 'totalRequirements', 'notes', 'status', 'staffNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketCode', 'ownerId', 'serviceCode', 'serviceTitle', 'category',
+          'applicantName', 'phone', 'village', 'preferredDate', 'marriageLocation',
+          'checkedCount', 'totalRequirements', 'notes', 'status', 'staffNote',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidTicketCode(data.ticketCode)
+        && isValidId(data.ownerId)
+        && data.serviceCode is string && data.serviceCode.size() >= 3 && data.serviceCode.size() <= 16 && data.serviceCode.matches('^SP-[0-9]{2}$')
+        && data.serviceTitle is string && data.serviceTitle.size() >= 3 && data.serviceTitle.size() <= 140
+        && isValidCategory(data.category)
+        && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 100
+        && data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 && data.phone.matches('^[0-9+\\-\\s]{8,20}$')
+        && data.village is string && data.village.size() >= 2 && data.village.size() <= 60
+        && data.preferredDate is string && data.preferredDate.size() >= 8 && data.preferredDate.size() <= 20 && data.preferredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.marriageLocation is string && data.marriageLocation in ['none', 'kantor', 'luar_kantor']
+        && data.checkedCount is number && data.checkedCount >= 0 && data.checkedCount <= 30
+        && data.totalRequirements is number && data.totalRequirements >= 1 && data.totalRequirements <= 30
+        && data.checkedCount <= data.totalRequirements
+        && data.notes is string && data.notes.size() <= 600
+        && isValidStatus(data.status)
+        && data.staffNote is string && data.staffNote.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrackingCode(data) {
+      return data.keys().hasAll([
+          'ticketCode', 'applicationId', 'ownerId', 'serviceCode',
+          'serviceTitle', 'category', 'status', 'publicNote', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketCode', 'applicationId', 'ownerId', 'serviceCode',
+          'serviceTitle', 'category', 'status', 'publicNote', 'updatedAt'
+        ])
+        && isValidTicketCode(data.ticketCode)
+        && isValidId(data.applicationId)
+        && isValidId(data.ownerId)
+        && data.serviceCode is string && data.serviceCode.size() >= 3 && data.serviceCode.size() <= 16 && data.serviceCode.matches('^SP-[0-9]{2}$')
+        && data.serviceTitle is string && data.serviceTitle.size() >= 3 && data.serviceTitle.size() <= 140
+        && isValidCategory(data.category)
+        && isValidStatus(data.status)
+        && data.publicNote is string && data.publicNote.size() <= 240
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'title', 'body', 'category', 'publishedLabel', 'isActive',
+          'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'body', 'category', 'publishedLabel', 'isActive',
+          'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 140
+        && data.body is string && data.body.size() >= 10 && data.body.size() <= 1000
+        && data.category is string && data.category in ['jadwal', 'regulasi', 'pengumuman', 'layanan']
+        && data.publishedLabel is string && data.publishedLabel.size() >= 4 && data.publishedLabel.size() <= 40
+        && data.isActive is bool
+        && isValidId(data.authorId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'serviceCategory', 'rating', 'comment', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'serviceCategory', 'rating', 'comment', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
+        && isValidCategory(data.serviceCategory)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Collection: /admins/{adminId} ----
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdmin(incoming())
+        && incoming().uid == adminId
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdmin(incoming())
+        && incoming().uid == existing().uid
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']);
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ---- Collection: /applications/{applicationId} (PII Isolated) ----
+    match /applications/{applicationId} {
+      allow get: if isSignedIn() && isValidId(applicationId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().staffNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/tracking_codes/$(incoming().ticketCode));
+
+      allow update: if (
+        isVerified()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ticketCode == existing().ticketCode
+        && incoming().serviceCode == existing().serviceCode
+        && incoming().serviceTitle == existing().serviceTitle
+        && incoming().category == existing().category
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: KUA Admin workflow transition & verification notes
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'staffNote', 'updatedAt']))
+          // Tier 2: Owner can cancel only while submitted/revision (terminal states locked)
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status in ['submitted', 'revision']
+            && incoming().status == 'cancelled'
+            && incoming().staffNote == existing().staffNote
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Tier 3: Owner can resubmit updated info when status is revision
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status == 'revision'
+            && incoming().status == 'submitted'
+            && incoming().staffNote == existing().staffNote
+            && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'preferredDate', 'notes', 'status', 'updatedAt'])
+          )
+        )
+      );
+
+      allow delete: if isAdmin() && isValidId(applicationId);
+    }
+
+    // ---- Collection: /tracking_codes/{ticketCode} (Non-PII Public Status Lookup) ----
+    match /tracking_codes/{ticketCode} {
+      // Exact document get lookup only; list is strictly denied to prevent enumeration.
+      allow get: if isValidTicketCode(ticketCode);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidTicketCode(ticketCode)
+        && isValidTrackingCode(incoming())
+        && incoming().ticketCode == ticketCode
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().publicNote == 'Permohonan diterima dan menunggu verifikasi petugas KUA Welahan.'
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/applications/$(incoming().applicationId));
+
+      allow update: if (
+        isVerified()
+        && isValidTicketCode(ticketCode)
+        && isValidTrackingCode(incoming())
+        && incoming().ticketCode == existing().ticketCode
+        && incoming().applicationId == existing().applicationId
+        && incoming().ownerId == existing().ownerId
+        && incoming().serviceCode == existing().serviceCode
+        && incoming().serviceTitle == existing().serviceTitle
+        && incoming().category == existing().category
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'publicNote', 'updatedAt']))
+          || (
+            existing().ownerId == request.auth.uid
+            && (
+              (existing().status in ['submitted', 'revision'] && incoming().status == 'cancelled')
+              || (existing().status == 'revision' && incoming().status == 'submitted')
+            )
+            && incoming().publicNote == existing().publicNote
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        )
+      );
+
+      allow delete: if isAdmin() && isValidTicketCode(ticketCode);
+    }
+
+    // ---- Collection: /announcements/{announcementId} ----
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'publishedLabel', 'isActive', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // ---- Collection: /feedback/{feedbackId} (Public SKM Non-PII) ----
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId);
+      allow list: if true;
+
+      allow create: if isVerified()
+        && isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified() && isValidId(feedbackId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

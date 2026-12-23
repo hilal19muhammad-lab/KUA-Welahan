@@ -1,0 +1,6 @@
+{
+  "name": "Layanan KUA Welahan",
+  "description": "Portal layanan administrasi pernikahan, bimbingan perkawinan, kemasjidan, wakaf, konsultasi syariah, dan layanan keagamaan KUA Kecamatan Welahan Jepara sesuai Kepdirjen Bimas Islam Nomor 888 Tahun 2026.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
